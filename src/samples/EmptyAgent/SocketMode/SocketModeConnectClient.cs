@@ -15,7 +15,7 @@ namespace EmptyAgent.SocketMode;
 
 internal interface ISocketModeConnectClient
 {
-    Task<SocketConnectResponse> ConnectAsync(string region, string replacesConnectionId, CancellationToken cancellationToken);
+    Task<SocketConnectResponse> ConnectAsync(string region, string? replacesConnectionId, CancellationToken cancellationToken);
 }
 
 internal sealed class SocketModeConnectClient : ISocketModeConnectClient
@@ -42,7 +42,7 @@ internal sealed class SocketModeConnectClient : ISocketModeConnectClient
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     }
 
-    public async Task<SocketConnectResponse> ConnectAsync(string region, string replacesConnectionId, CancellationToken cancellationToken)
+    public async Task<SocketConnectResponse> ConnectAsync(string region, string? replacesConnectionId, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(region);
 

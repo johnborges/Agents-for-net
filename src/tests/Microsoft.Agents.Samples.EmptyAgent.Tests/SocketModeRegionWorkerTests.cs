@@ -144,7 +144,7 @@ public class SocketModeRegionWorkerTests
         FakeConnectClient connect,
         FakeHubFactory hubs,
         ManualSocketModeClock clock,
-        SocketModeOptions options = null)
+        SocketModeOptions? options = null)
     {
         return new SocketModeRegionWorker(
             "amer",

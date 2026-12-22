@@ -41,7 +41,7 @@ internal sealed class SocketModeRegionWorker
 
     public async Task RunAsync(CancellationToken stoppingToken)
     {
-        SocketSession socket = null;
+        SocketSession? socket = null;
         try
         {
             socket = await OpenWithRetryAsync(replacesConnectionId: null, stoppingToken).ConfigureAwait(false);
@@ -111,7 +111,7 @@ internal sealed class SocketModeRegionWorker
         }
     }
 
-    internal async Task<SocketSession> OpenWithRetryAsync(string replacesConnectionId, CancellationToken cancellationToken)
+    internal async Task<SocketSession> OpenWithRetryAsync(string? replacesConnectionId, CancellationToken cancellationToken)
     {
         for (var attempt = 0; ; attempt++)
         {
@@ -142,14 +142,14 @@ internal sealed class SocketModeRegionWorker
         }
     }
 
-    internal async Task<SocketSession> OpenSocketAsync(string replacesConnectionId, CancellationToken cancellationToken)
+    internal async Task<SocketSession> OpenSocketAsync(string? replacesConnectionId, CancellationToken cancellationToken)
     {
         var session = await _connectClient.ConnectAsync(_region, replacesConnectionId, cancellationToken).ConfigureAwait(false);
         var hub = _hubFactory.Create(session);
         var ready = new TaskCompletionSource<SocketReadyFrame>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var closed = new TaskCompletionSource<Exception>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var closed = new TaskCompletionSource<Exception?>(TaskCreationOptions.RunContinuationsAsynchronously);
         var inFlight = 0;
-        SocketClosingNotice closingNotice = null;
+        SocketClosingNotice? closingNotice = null;
 
         hub.OnSocketReady(frame => ready.TrySetResult(frame));
         hub.OnSocketClosing(notice =>
@@ -205,7 +205,7 @@ internal sealed class SocketModeRegionWorker
             var expiresIn = session.ExpiresIn > 0 ? session.ExpiresIn : 3600;
             return new SocketSession(
                 hub,
-                ready.Task.Result.ConnectionId,
+                ready.Task.Result!.ConnectionId!,
                 _clock.UtcNow.AddSeconds(expiresIn),
                 closed.Task,
                 () => Volatile.Read(ref inFlight),
@@ -252,16 +252,16 @@ internal sealed class SocketModeRegionWorker
     internal sealed class SocketSession : IAsyncDisposable
     {
         private readonly ISocketModeHubConnection _hub;
-        private readonly Func<SocketClosingNotice> _closingNotice;
+        private readonly Func<SocketClosingNotice?> _closingNotice;
         private int _disposed;
 
         public SocketSession(
             ISocketModeHubConnection hub,
             string connectionId,
             DateTimeOffset expiresAt,
-            Task<Exception> closed,
+            Task<Exception?> closed,
             Func<int> inFlight,
-            Func<SocketClosingNotice> closingNotice)
+            Func<SocketClosingNotice?> closingNotice)
         {
             _hub = hub;
             ConnectionId = connectionId;
@@ -275,11 +275,11 @@ internal sealed class SocketModeRegionWorker
 
         public DateTimeOffset ExpiresAt { get; }
 
-        public Task<Exception> Closed { get; }
+        public Task<Exception?> Closed { get; }
 
         public Func<int> InFlight { get; }
 
-        public SocketClosingNotice ClosingNotice => _closingNotice();
+        public SocketClosingNotice? ClosingNotice => _closingNotice();
 
         public async ValueTask DisposeAsync()
         {

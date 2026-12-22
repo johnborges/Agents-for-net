@@ -30,7 +30,7 @@ public class SocketModeConnectClientTests
         Assert.Equal(status, ex.StatusCode);
         Assert.True(ex.IsFatal);
         Assert.Single(handler.Requests);
-        Assert.Equal("0", handler.Requests[0].Content.Headers.ContentLength?.ToString());
+        Assert.Equal(0, handler.Requests[0].Content?.Headers.ContentLength);
         Assert.Equal("Bearer", handler.Requests[0].Headers.Authorization?.Scheme);
     }
 
@@ -84,7 +84,52 @@ public class SocketModeConnectClientTests
         Assert.Equal("https://example.test/hub", session.Url);
         Assert.True(handler.Requests[0].Headers.TryGetValues("x-ms-socket-replaces-connection-id", out var values));
         Assert.Equal("old-connection", Assert.Single(values));
-        Assert.Equal(0, handler.Requests[0].Content.Headers.ContentLength);
+        Assert.Equal(0, handler.Requests[0].Content?.Headers.ContentLength);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.BadRequest)]
+    [InlineData(HttpStatusCode.Unauthorized)]
+    [InlineData(HttpStatusCode.Forbidden)]
+    public async Task TokenProvider_ClientAuthErrors_AreFatal(HttpStatusCode status)
+    {
+        var handler = new StubHttpMessageHandler(_ => new HttpResponseMessage(status)
+        {
+            Content = new StringContent("denied")
+        });
+        var provider = CreateTokenProvider(handler);
+
+        await Assert.ThrowsAsync<SocketModeFatalException>(() => provider.GetTokenAsync(CancellationToken.None));
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.TooManyRequests)]
+    [InlineData(HttpStatusCode.ServiceUnavailable)]
+    [InlineData(HttpStatusCode.InternalServerError)]
+    public async Task TokenProvider_TransientErrors_AreRetryable(HttpStatusCode status)
+    {
+        var handler = new StubHttpMessageHandler(_ =>
+        {
+            var response = new HttpResponseMessage(status)
+            {
+                Content = new StringContent("retry")
+            };
+            if (status == HttpStatusCode.TooManyRequests)
+            {
+                response.Headers.RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.FromSeconds(4));
+            }
+
+            return response;
+        });
+        var provider = CreateTokenProvider(handler);
+
+        var ex = await Assert.ThrowsAsync<SocketModeConnectException>(() => provider.GetTokenAsync(CancellationToken.None));
+        Assert.Equal(status, ex.StatusCode);
+        Assert.False(ex.IsFatal);
+        if (status == HttpStatusCode.TooManyRequests)
+        {
+            Assert.Equal(TimeSpan.FromSeconds(4), ex.RetryAfter);
+        }
     }
 
     [Fact]
@@ -100,12 +145,7 @@ public class SocketModeConnectClientTests
             };
         });
         var clock = new ManualSocketModeClock();
-        var provider = new SocketModeTokenProvider(
-            new HttpClient(handler),
-            new SocketModeCredentials { ClientId = "client", ClientSecret = "secret", TenantId = "tenant" },
-            new SocketModeOptions(),
-            clock,
-            NullLogger<SocketModeTokenProvider>.Instance);
+        var provider = CreateTokenProvider(handler, clock);
 
         var first = await provider.GetTokenAsync(CancellationToken.None);
         var second = await provider.GetTokenAsync(CancellationToken.None);
@@ -117,6 +157,16 @@ public class SocketModeConnectClientTests
         clock.UtcNow = clock.UtcNow.AddMinutes(56);
         await provider.GetTokenAsync(CancellationToken.None);
         Assert.Equal(2, calls);
+    }
+
+    private static SocketModeTokenProvider CreateTokenProvider(HttpMessageHandler handler, ManualSocketModeClock? clock = null)
+    {
+        return new SocketModeTokenProvider(
+            new HttpClient(handler),
+            new SocketModeCredentials { ClientId = "client", ClientSecret = "secret", TenantId = "tenant" },
+            new SocketModeOptions(),
+            clock ?? new ManualSocketModeClock(),
+            NullLogger<SocketModeTokenProvider>.Instance);
     }
 
     private static SocketModeConnectClient CreateClient(HttpMessageHandler handler)

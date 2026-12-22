@@ -88,7 +88,7 @@ internal sealed class ManualSocketModeClock : ISocketModeClock
     private void CompleteMatchingDelay(TimeSpan expected)
     {
         var skipped = new List<PendingDelay>();
-        PendingDelay match = null;
+        PendingDelay? match = null;
         while (_pending.TryDequeue(out var pending))
         {
             if (match == null && pending.Delay == expected)
@@ -165,8 +165,8 @@ internal sealed class StubHttpMessageHandler : HttpMessageHandler
 
 internal sealed class FakeConnectClient : ISocketModeConnectClient
 {
-    private readonly Queue<Func<string, string, SocketConnectResponse>> _responses = new();
-    public List<(string Region, string ReplacesConnectionId)> Calls { get; } = [];
+    private readonly Queue<Func<string, string?, SocketConnectResponse>> _responses = new();
+    public List<(string Region, string? ReplacesConnectionId)> Calls { get; } = [];
 
     public void EnqueueSuccess(string connectionHint = "session")
     {
@@ -184,7 +184,7 @@ internal sealed class FakeConnectClient : ISocketModeConnectClient
         _responses.Enqueue((_, _) => throw new SocketModeConnectException(status, $"HTTP {(int)status}", retryAfter));
     }
 
-    public Task<SocketConnectResponse> ConnectAsync(string region, string replacesConnectionId, CancellationToken cancellationToken)
+    public Task<SocketConnectResponse> ConnectAsync(string region, string? replacesConnectionId, CancellationToken cancellationToken)
     {
         Calls.Add((region, replacesConnectionId));
         if (_responses.Count == 0)
@@ -198,16 +198,16 @@ internal sealed class FakeConnectClient : ISocketModeConnectClient
 
 internal sealed class FakeHubConnection : ISocketModeHubConnection
 {
-    private Action<SocketReadyFrame> _ready;
-    private Func<SocketActivityEnvelope, Task<SocketReplyFrame>> _activity;
-    private Action<SocketClosingNotice> _closing;
+    private Action<SocketReadyFrame>? _ready;
+    private Func<SocketActivityEnvelope, Task<SocketReplyFrame>>? _activity;
+    private Action<SocketClosingNotice>? _closing;
     private bool _started;
 
     public bool Stopped { get; private set; }
     public bool AutoReady { get; set; } = true;
     public string ConnectionId { get; set; } = "conn-1";
 
-    public event Action<Exception> Closed;
+    public event Action<Exception?>? Closed;
 
     public Task StartAsync(CancellationToken cancellationToken)
     {
@@ -233,7 +233,7 @@ internal sealed class FakeHubConnection : ISocketModeHubConnection
 
     public void OnSocketClosing(Action<SocketClosingNotice> handler) => _closing = handler;
 
-    public void FireReady(string connectionId = null)
+    public void FireReady(string? connectionId = null)
     {
         _ready?.Invoke(new SocketReadyFrame
         {
@@ -243,11 +243,11 @@ internal sealed class FakeHubConnection : ISocketModeHubConnection
         });
     }
 
-    public Task<SocketReplyFrame> DeliverAsync(SocketActivityEnvelope envelope) => _activity(envelope);
+    public Task<SocketReplyFrame> DeliverAsync(SocketActivityEnvelope envelope) => _activity!(envelope);
 
     public void FireClosing(SocketClosingNotice notice) => _closing?.Invoke(notice);
 
-    public void FireClosed(Exception error = null) => Closed?.Invoke(error);
+    public void FireClosed(Exception? error = null) => Closed?.Invoke(error);
 
     public ValueTask DisposeAsync()
     {

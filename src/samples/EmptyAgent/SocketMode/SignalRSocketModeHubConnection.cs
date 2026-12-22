@@ -24,11 +24,12 @@ internal sealed class SignalRSocketModeHubConnection : ISocketModeHubConnection
     public SignalRSocketModeHubConnection(SocketConnectResponse session)
     {
         ArgumentNullException.ThrowIfNull(session);
+        ArgumentException.ThrowIfNullOrWhiteSpace(session.Url);
 
         _connection = new HubConnectionBuilder()
             .WithUrl(session.Url, options =>
             {
-                options.AccessTokenProvider = () => Task.FromResult<string?>(session.AccessToken);
+                options.AccessTokenProvider = () => Task.FromResult(session.AccessToken);
             })
             .AddJsonProtocol()
             .Build();
@@ -40,7 +41,7 @@ internal sealed class SignalRSocketModeHubConnection : ISocketModeHubConnection
         };
     }
 
-    public event Action<Exception?> Closed;
+    public event Action<Exception?>? Closed;
 
     public Task StartAsync(CancellationToken cancellationToken) => _connection.StartAsync(cancellationToken);
 

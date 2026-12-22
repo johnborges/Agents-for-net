@@ -8,13 +8,13 @@ namespace EmptyAgent.SocketMode;
 
 internal sealed class SocketModeCredentials
 {
-    public string ClientId { get; init; }
+    public required string ClientId { get; init; }
 
-    public string ClientSecret { get; init; }
+    public required string ClientSecret { get; init; }
 
-    public string TenantId { get; init; }
+    public required string TenantId { get; init; }
 
-    public static SocketModeCredentials Resolve(IConfiguration configuration, SocketModeOptions options)
+    public static SocketModeCredentials Resolve(IConfiguration configuration, SocketModeOptions? options)
     {
         ArgumentNullException.ThrowIfNull(configuration);
 
@@ -57,7 +57,7 @@ internal sealed class SocketModeCredentials
         };
     }
 
-    private static string FirstNonEmpty(params string[] values)
+    private static string? FirstNonEmpty(params string?[] values)
     {
         foreach (var value in values)
         {
@@ -70,7 +70,7 @@ internal sealed class SocketModeCredentials
         return null;
     }
 
-    private static string TenantIdFromAuthority(string authority)
+    private static string? TenantIdFromAuthority(string? authority)
     {
         if (string.IsNullOrWhiteSpace(authority))
         {

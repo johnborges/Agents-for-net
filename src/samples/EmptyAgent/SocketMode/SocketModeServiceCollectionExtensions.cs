@@ -52,7 +52,13 @@ internal static class SocketModeServiceCollectionExtensions
                 sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<SocketModeConnectClient>>());
         });
         builder.Services.TryAddSingleton<ISocketModeHubConnectionFactory, SignalRSocketModeHubConnectionFactory>();
-        builder.Services.TryAddSingleton<ISocketModeActivityDispatcher, SocketModeActivityDispatcher>();
+        builder.Services.TryAddSingleton<ISocketModeActivityDispatcher>(sp =>
+            new SocketModeActivityDispatcher(
+                sp.GetRequiredService<IServiceScopeFactory>(),
+                sp.GetRequiredService<SocketModeCredentials>(),
+                sp.GetRequiredService<IOptions<SocketModeOptions>>().Value,
+                sp.GetRequiredService<ISocketModeClock>(),
+                sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<SocketModeActivityDispatcher>>()));
         builder.Services.AddHostedService<SocketModeHostedService>();
         return builder;
     }

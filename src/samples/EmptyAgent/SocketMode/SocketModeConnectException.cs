@@ -8,7 +8,7 @@ namespace EmptyAgent.SocketMode;
 
 internal sealed class SocketModeConnectException : Exception
 {
-    public SocketModeConnectException(HttpStatusCode statusCode, string message, TimeSpan? retryAfter = null, Exception innerException = null)
+    public SocketModeConnectException(HttpStatusCode statusCode, string message, TimeSpan? retryAfter = null, Exception? innerException = null)
         : base(message, innerException)
     {
         StatusCode = statusCode;
@@ -24,7 +24,7 @@ internal sealed class SocketModeConnectException : Exception
 
 internal sealed class SocketModeFatalException : Exception
 {
-    public SocketModeFatalException(string message, Exception innerException = null)
+    public SocketModeFatalException(string message, Exception? innerException = null)
         : base(message, innerException)
     {
     }

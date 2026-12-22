@@ -16,11 +16,11 @@ internal sealed class SocketModeOptions
 
     public string[] Regions { get; set; } = ["amer", "emea", "apac"];
 
-    public string ClientId { get; set; }
+    public string? ClientId { get; set; }
 
-    public string ClientSecret { get; set; }
+    public string? ClientSecret { get; set; }
 
-    public string TenantId { get; set; }
+    public string? TenantId { get; set; }
 
     /// <summary>
     /// Connect URL format. <c>{0}</c> is replaced with the region name.
@@ -38,4 +38,6 @@ internal sealed class SocketModeOptions
     public TimeSpan DrainInFlightTimeout { get; set; } = TimeSpan.FromSeconds(25);
 
     public TimeSpan TokenRefreshSkew { get; set; } = TimeSpan.FromMinutes(5);
+
+    public TimeSpan InvokeTimeout { get; set; } = TimeSpan.FromSeconds(25);
 }

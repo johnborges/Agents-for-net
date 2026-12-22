@@ -3,6 +3,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Net;
 using System.Net.Http;
 using System.Text.Json;
 using System.Threading;
@@ -30,7 +31,7 @@ internal sealed class SocketModeTokenProvider : ISocketModeTokenProvider
     private readonly ILogger<SocketModeTokenProvider> _logger;
     private readonly SemaphoreSlim _gate = new(1, 1);
 
-    private string _cachedToken;
+    private string? _cachedToken;
     private DateTimeOffset _refreshAt = DateTimeOffset.MinValue;
 
     public SocketModeTokenProvider(
@@ -74,25 +75,44 @@ internal sealed class SocketModeTokenProvider : ISocketModeTokenProvider
                 })
             };
 
-            using var response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
-            var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-            if (!response.IsSuccessStatusCode)
+            HttpResponseMessage response;
+            try
             {
-                throw new SocketModeFatalException($"Token request failed with HTTP {(int)response.StatusCode}.");
+                response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is HttpRequestException || (ex is TaskCanceledException && !cancellationToken.IsCancellationRequested))
+            {
+                throw new SocketModeConnectException(HttpStatusCode.ServiceUnavailable, $"Token request failed: {ex.Message}", innerException: ex);
             }
 
-            var token = JsonSerializer.Deserialize<SocketTokenResponse>(body, JsonOptions);
-            if (string.IsNullOrWhiteSpace(token?.AccessToken))
+            using (response)
             {
-                throw new SocketModeFatalException("Token response did not include an access_token.");
-            }
+                var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+                if (!response.IsSuccessStatusCode)
+                {
+                    var status = response.StatusCode;
+                    if (status is HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+                    {
+                        throw new SocketModeFatalException($"Token request failed with HTTP {(int)status}.");
+                    }
 
-            var lifetime = TimeSpan.FromSeconds(Math.Max(token.ExpiresIn, 1));
-            var skew = _options.TokenRefreshSkew < lifetime ? _options.TokenRefreshSkew : TimeSpan.FromSeconds(Math.Max(lifetime.TotalSeconds / 10, 1));
-            _cachedToken = token.AccessToken;
-            _refreshAt = _clock.UtcNow + lifetime - skew;
-            _logger.LogDebug("Acquired Bot Framework token; refreshing at {RefreshAt:o}.", _refreshAt);
-            return _cachedToken;
+                    var retryAfter = SocketModeConnectClient.ParseRetryAfter(response);
+                    throw new SocketModeConnectException(status, $"Token request failed with HTTP {(int)status}.", retryAfter);
+                }
+
+                var token = JsonSerializer.Deserialize<SocketTokenResponse>(body, JsonOptions);
+                if (string.IsNullOrWhiteSpace(token?.AccessToken))
+                {
+                    throw new SocketModeFatalException("Token response did not include an access_token.");
+                }
+
+                var lifetime = TimeSpan.FromSeconds(Math.Max(token.ExpiresIn, 1));
+                var skew = _options.TokenRefreshSkew < lifetime ? _options.TokenRefreshSkew : TimeSpan.FromSeconds(Math.Max(lifetime.TotalSeconds / 10, 1));
+                _cachedToken = token.AccessToken;
+                _refreshAt = _clock.UtcNow + lifetime - skew;
+                _logger.LogDebug("Acquired Bot Framework token; refreshing at {RefreshAt:o}.", _refreshAt);
+                return _cachedToken;
+            }
         }
         finally
         {
@@ -102,7 +122,13 @@ internal sealed class SocketModeTokenProvider : ISocketModeTokenProvider
 
     private bool TryGetCachedToken(out string token)
     {
-        token = _cachedToken;
-        return !string.IsNullOrEmpty(_cachedToken) && _clock.UtcNow < _refreshAt;
+        if (!string.IsNullOrEmpty(_cachedToken) && _clock.UtcNow < _refreshAt)
+        {
+            token = _cachedToken;
+            return true;
+        }
+
+        token = string.Empty;
+        return false;
     }
 }

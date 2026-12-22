@@ -24,17 +24,20 @@ internal sealed class SocketModeActivityDispatcher : ISocketModeActivityDispatch
 {
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly SocketModeCredentials _credentials;
+    private readonly SocketModeOptions _options;
     private readonly ISocketModeClock _clock;
     private readonly ILogger<SocketModeActivityDispatcher> _logger;
 
     public SocketModeActivityDispatcher(
         IServiceScopeFactory scopeFactory,
         SocketModeCredentials credentials,
+        SocketModeOptions options,
         ISocketModeClock clock,
         ILogger<SocketModeActivityDispatcher> logger)
     {
         _scopeFactory = scopeFactory ?? throw new ArgumentNullException(nameof(scopeFactory));
         _credentials = credentials ?? throw new ArgumentNullException(nameof(credentials));
+        _options = options ?? throw new ArgumentNullException(nameof(options));
         _clock = clock ?? throw new ArgumentNullException(nameof(clock));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     }
@@ -56,17 +59,22 @@ internal sealed class SocketModeActivityDispatcher : ISocketModeActivityDispatch
             var adapter = scope.ServiceProvider.GetRequiredService<IChannelAdapter>();
             var agent = scope.ServiceProvider.GetRequiredService<IAgent>();
             var identity = CreateSocketIdentity(_credentials.ClientId);
-
-            var invokeResponse = await adapter.ProcessActivityAsync(identity, activity, agent.OnTurnAsync, cancellationToken).ConfigureAwait(false);
             var isInvoke = string.Equals(envelope.Type, "invoke", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(activity.Type, ActivityTypes.Invoke, StringComparison.OrdinalIgnoreCase);
 
+            InvokeResponse? invokeResponse;
             if (isInvoke)
             {
-                var status = invokeResponse?.Status ?? 200;
-                return Reply(envelope, status, invokeResponse?.Body, recvAt);
+                invokeResponse = await ProcessInvokeAsync(adapter, agent, identity, activity, envelope, cancellationToken).ConfigureAwait(false);
+                if (invokeResponse == null)
+                {
+                    return Reply(envelope, 500, null, recvAt);
+                }
+
+                return Reply(envelope, invokeResponse.Status ?? 200, invokeResponse.Body, recvAt);
             }
 
+            await adapter.ProcessActivityAsync(identity, activity, agent.OnTurnAsync, cancellationToken).ConfigureAwait(false);
             return Reply(envelope, 200, null, recvAt);
         }
         catch (Exception ex)
@@ -86,7 +94,46 @@ internal sealed class SocketModeActivityDispatcher : ISocketModeActivityDispatch
         ], authenticationType: "SocketMode");
     }
 
-    private static Activity DeserializeActivity(JsonElement payload)
+    private async Task<InvokeResponse?> ProcessInvokeAsync(
+        IChannelAdapter adapter,
+        IAgent agent,
+        ClaimsIdentity identity,
+        Activity activity,
+        SocketActivityEnvelope envelope,
+        CancellationToken cancellationToken)
+    {
+        var timeout = ResolveInvokeTimeout(envelope);
+        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var processTask = adapter.ProcessActivityAsync(identity, activity, agent.OnTurnAsync, timeoutCts.Token);
+        var timeoutTask = _clock.DelayAsync(timeout, timeoutCts.Token);
+        var winner = await Task.WhenAny(processTask, timeoutTask).ConfigureAwait(false);
+        timeoutCts.Cancel();
+
+        if (winner != processTask)
+        {
+            _logger.LogWarning("Invoke envelope {EnvelopeId} exceeded the {Timeout} handling deadline.", envelope.EnvelopeId, timeout);
+            return null;
+        }
+
+        return await processTask.ConfigureAwait(false);
+    }
+
+    private TimeSpan ResolveInvokeTimeout(SocketActivityEnvelope envelope)
+    {
+        var timeout = _options.InvokeTimeout > TimeSpan.Zero ? _options.InvokeTimeout : TimeSpan.FromSeconds(25);
+        if (envelope.DeadlineMs > 0)
+        {
+            var deadline = TimeSpan.FromMilliseconds(envelope.DeadlineMs);
+            if (deadline < timeout)
+            {
+                timeout = deadline;
+            }
+        }
+
+        return timeout;
+    }
+
+    private static Activity? DeserializeActivity(JsonElement payload)
     {
         if (payload.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null)
         {
@@ -96,7 +143,7 @@ internal sealed class SocketModeActivityDispatcher : ISocketModeActivityDispatch
         return ProtocolJsonSerializer.ToObject<Activity>(payload);
     }
 
-    private SocketReplyFrame Reply(SocketActivityEnvelope envelope, int status, object body, long recvAt)
+    private SocketReplyFrame Reply(SocketActivityEnvelope envelope, int status, object? body, long recvAt)
     {
         return new SocketReplyFrame
         {
