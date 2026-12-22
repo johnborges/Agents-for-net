@@ -2,6 +2,7 @@
 // Licensed under the MIT License.
 
 using EmptyAgent;
+using EmptyAgent.SocketMode;
 using Microsoft.Agents.Hosting.AspNetCore;
 using Microsoft.AspNetCore.Builder;
 
@@ -9,7 +10,8 @@ WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 
 builder.AddAgentDefaults()
     .AddAgent<MyAgent>()
-    .AddAgentAuthorization(b => b.AddAgentAspNetAuthentication());
+    .AddAgentAuthorization(b => b.AddAgentAspNetAuthentication())
+    .AddTeamsSocketMode();
 
 WebApplication app = builder.Build();
 

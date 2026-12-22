@@ -120,6 +120,7 @@
     <Project Path="tests/Microsoft.Agents.Hosting.DirectLine.NamedPipes/Microsoft.Agents.Hosting.DirectLine.NamedPipes.Tests.csproj" />
     <Project Path="tests/Microsoft.Agents.Model.Tests/Microsoft.Agents.Model.Tests.csproj" />
     <Project Path="tests/Microsoft.Agents.Samples.A2A.Tests/Microsoft.Agents.Samples.A2A.Tests.csproj" />
+    <Project Path="tests/Microsoft.Agents.Samples.EmptyAgent.Tests/Microsoft.Agents.Samples.EmptyAgent.Tests.csproj" />
     <Project Path="tests/Microsoft.Agents.SampleTest/Microsoft.Agents.SampleTest.csproj" />
     <Project Path="tests/Microsoft.Agents.State.Tests/Microsoft.Agents.State.Tests.csproj" />
     <Project Path="tests/Microsoft.Agents.Storage.Tests/Microsoft.Agents.Storage.Tests.csproj" />

@@ -104,6 +104,37 @@ This Agent Sample is intended to introduce you the basic operation of the Micros
 
 1. After a short period of time, the agent shows up in Microsoft Teams and Microsoft 365 Copilot.
 
+## Teams Socket Mode (opt-in)
+
+HTTP delivery stays the default. Enable Socket Mode only when the bot registration is set to Socket Mode in Teams Developer Portal.
+
+1. Keep using the existing `Connections:ServiceConnection:Settings` credentials. Socket Mode falls back to those values so you do not need a second copy of `ClientId`, `ClientSecret`, or `TenantId`.
+2. Store secrets with user secrets or environment variables. Do not put a real client secret in `appsettings.json`.
+
+   ```bash
+   cd src/samples/EmptyAgent
+   dotnet user-secrets set "Connections:ServiceConnection:Settings:ClientId" "<bot-app-id>"
+   dotnet user-secrets set "Connections:ServiceConnection:Settings:ClientSecret" "<bot-client-secret>"
+   dotnet user-secrets set "Connections:ServiceConnection:Settings:TenantId" "<tenant-id>"
+   dotnet user-secrets set "TokenValidation:Audiences:0" "<bot-app-id>"
+   dotnet user-secrets set "TokenValidation:TenantId" "<tenant-id>"
+   dotnet user-secrets set "SocketMode:Enabled" "true"
+   ```
+
+   Equivalent environment variables:
+
+   ```bash
+   export Connections__ServiceConnection__Settings__ClientId="<bot-app-id>"
+   export Connections__ServiceConnection__Settings__ClientSecret="<bot-client-secret>"
+   export Connections__ServiceConnection__Settings__TenantId="<tenant-id>"
+   export SocketMode__Enabled=true
+   ```
+
+3. Optional overrides: `SocketMode:ClientId`, `SocketMode:ClientSecret`, `SocketMode:TenantId`, and `SocketMode:Regions` (defaults to `amer`, `emea`, `apac`).
+4. Run the sample with `dotnet run`. No public HTTPS tunnel is required for Socket Mode. The existing `/api/messages` HTTP endpoint remains mapped.
+
+Sideload `appManifest/manifest.json` after replacing the bot ID placeholders with the Teams Bot ID.
+
 ## Authentication during local testing
 
 Authentication is required by default in every environment, including `Development`.
